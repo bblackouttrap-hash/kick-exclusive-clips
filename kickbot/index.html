@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kick Stream Monitor</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: #131722;
+      --border: #1e2430;
+      --accent: #00ff9d;
+      --stop: #ff3b5c;
+      --text: #e6e6e6;
+      --muted: #8a93a5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      padding: 20px 24px 8px;
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+    }
+    .panel {
+      margin: 12px 24px;
+      padding: 18px 20px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+    input[type="text"],
+    input[type="number"] {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 6px;
+      outline: none;
+    }
+    input[type="text"] { flex: 1 1 280px; min-width: 220px; }
+    input[type="number"] { width: 90px; }
+    input:focus { border-color: var(--accent); }
+    label.check {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 0.9rem;
+      user-select: none;
+    }
+    button {
+      border: none;
+      border-radius: 6px;
+      padding: 10px 18px;
+      font-weight: 700;
+      cursor: pointer;
+      letter-spacing: 0.03em;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-start { background: var(--accent); color: #04140e; }
+    .btn-stop { background: var(--stop); color: #fff; }
+    .stats {
+      margin-top: 14px;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    .stats strong { color: var(--text); }
+    .banner {
+      display: none;
+      margin: 0 24px 12px;
+      padding: 12px 16px;
+      background: #2a1f0a;
+      border: 1px solid #6b4e16;
+      color: #ffcc66;
+      border-radius: 6px;
+      font-size: 0.9rem;
+    }
+    .banner.show { display: block; }
+    .alert {
+      display: none;
+      margin: 0 24px 12px;
+      padding: 12px 16px;
+      background: #2a1018;
+      border: 1px solid var(--stop);
+      color: #ffb3c0;
+      border-radius: 6px;
+      font-size: 0.9rem;
+    }
+    .alert.show { display: block; }
+    #grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 8px 24px 32px;
+    }
+    .card {
+      width: 150px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-left-width: 4px;
+      border-radius: 6px;
+      padding: 10px;
+      min-height: 88px;
+    }
+    .card.live { border-left-color: #00ff9d; }
+    .card.starting { border-left-color: #ff9800; }
+    .card.error { border-left-color: #ff3b5c; }
+    .card.stopped { border-left-color: #6b7280; }
+    .card.queued { border-left-color: #3b82f6; }
+    .card .status {
+      font-size: 0.78rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      line-height: 1.3;
+    }
+    .card .email {
+      font-size: 0.7rem;
+      color: var(--muted);
+      word-break: break-all;
+      line-height: 1.3;
+    }
+    .card .uptime {
+      margin-top: 8px;
+      font-size: 0.8rem;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body>
+  <header>▶ KICK STREAM MONITOR</header>
+
+  <div id="proxyBanner" class="banner">
+    ⚠ No proxies loaded — bots all come from one IP. Use proxies.txt for 20+ bots.
+  </div>
+  <div id="alertBox" class="alert"></div>
+
+  <div class="panel">
+    <div class="controls">
+      <input id="url" type="text" placeholder="https://kick.com/yourstreamer" />
+      <input id="count" type="number" value="10" min="1" max="500" />
+      <label class="check">
+        <input id="showWindows" type="checkbox" />
+        Show browser windows
+      </label>
+      <button id="startBtn" class="btn-start" type="button">START</button>
+      <button id="stopBtn" class="btn-stop" type="button">STOP ALL</button>
+    </div>
+    <div class="stats">
+      Live: <strong id="liveCount">0</strong>
+      &nbsp;/&nbsp; Total: <strong id="totalCount">0</strong>
+      &nbsp;/&nbsp; Errors: <strong id="errorCount">0</strong>
+    </div>
+  </div>
+
+  <div id="grid"></div>
+
+  <script>
+    const grid = document.getElementById("grid");
+    const liveCountEl = document.getElementById("liveCount");
+    const totalCountEl = document.getElementById("totalCount");
+    const errorCountEl = document.getElementById("errorCount");
+    const proxyBanner = document.getElementById("proxyBanner");
+    const alertBox = document.getElementById("alertBox");
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
+
+    function showAlert(msg) {
+      alertBox.textContent = msg;
+      alertBox.classList.add("show");
+    }
+    function hideAlert() {
+      alertBox.classList.remove("show");
+      alertBox.textContent = "";
+    }
+
+    function formatUptime(sec) {
+      const s = Math.max(0, parseInt(sec || 0, 10));
+      const mm = String(Math.floor(s / 60)).padStart(2, "0");
+      const ss = String(s % 60).padStart(2, "0");
+      return mm + ":" + ss;
+    }
+
+    function statusLabel(bot) {
+      const st = (bot.status || "").toLowerCase();
+      if (st === "live") return "🟢 LIVE";
+      if (st === "starting") return "🟡 STARTING";
+      if (st === "error") {
+        const err = (bot.error || "error").slice(0, 40);
+        return "🔴 " + err;
+      }
+      if (st === "stopped") return "⚫ STOPPED";
+      if (st === "queued") return "🔵 QUEUED";
+      return st.toUpperCase();
+    }
+
+    function render(data) {
+      const bots = data.bots || [];
+      liveCountEl.textContent = data.live_count ?? 0;
+      totalCountEl.textContent = data.total ?? bots.length;
+      errorCountEl.textContent = data.error_count ?? 0;
+
+      if ((data.proxy_count ?? 0) === 0) {
+        proxyBanner.classList.add("show");
+      } else {
+        proxyBanner.classList.remove("show");
+      }
+
+      grid.innerHTML = "";
+      bots
+        .slice()
+        .sort((a, b) => (a.id || 0) - (b.id || 0))
+        .forEach((bot) => {
+          const st = (bot.status || "queued").toLowerCase();
+          const card = document.createElement("div");
+          card.className = "card " + st;
+          let html =
+            '<div class="status">' + statusLabel(bot) + "</div>" +
+            '<div class="email">' + (bot.email || "") + "</div>";
+          if (st === "live") {
+            html += '<div class="uptime">' + formatUptime(bot.uptime_seconds) + "</div>";
+          }
+          card.innerHTML = html;
+          grid.appendChild(card);
+        });
+    }
+
+    async function pollStatus() {
+      try {
+        const res = await fetch("/api/status");
+        if (!res.ok) return;
+        const data = await res.json();
+        render(data);
+      } catch (e) {
+        /* ignore transient poll errors */
+      }
+    }
+
+    startBtn.addEventListener("click", async () => {
+      hideAlert();
+      const url = document.getElementById("url").value.trim();
+      const count = parseInt(document.getElementById("count").value, 10);
+      // Checkbox = show windows → headless is the inverse
+      const headless = !document.getElementById("showWindows").checked;
+
+      startBtn.disabled = true;
+      try {
+        const res = await fetch("/api/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url, count, headless }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const detail = data.detail || data.message || ("Start failed (" + res.status + ")");
+          showAlert(typeof detail === "string" ? detail : JSON.stringify(detail));
+        } else {
+          await pollStatus();
+        }
+      } catch (e) {
+        showAlert(String(e));
+      } finally {
+        startBtn.disabled = false;
+      }
+    });
+
+    stopBtn.addEventListener("click", async () => {
+      if (!confirm("Stop all bots?")) return;
+      hideAlert();
+      stopBtn.disabled = true;
+      try {
+        const res = await fetch("/api/stop", { method: "POST" });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          showAlert(data.detail || "Stop failed");
+        }
+        await pollStatus();
+      } catch (e) {
+        showAlert(String(e));
+      } finally {
+        stopBtn.disabled = false;
+      }
+    });
+
+    pollStatus();
+    setInterval(pollStatus, 1500);
+  </script>
+</body>
+</html>
